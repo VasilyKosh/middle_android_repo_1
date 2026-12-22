@@ -26,13 +26,18 @@ class AnimatedCardStackView @JvmOverloads constructor(
             val cardView = AnimatedCardView(context).apply {
                 setCardData(cardData)
                 setStackPosition(index)
+                setOnClickListener {
+                    isRotated = !isRotated
+                    updateCardRotations(animate = true)
+                }
             }
             cards.add(cardView)
-            addView(cardView)
+            val density = resources.displayMetrics.density
+            addView(cardView, LayoutParams((100 * density).toInt(), (160 * density).toInt()))
         }
-        // Возврат в исходное положение
         isRotated = false
         updateCardPositions()
+        updateCardRotations(animate = false)
     }
 
     private fun clearCards() {
@@ -41,10 +46,20 @@ class AnimatedCardStackView @JvmOverloads constructor(
     }
 
     private fun updateCardPositions() {
-        val cardCount = cards.size
+        val cardWidth = 100f * resources.displayMetrics.density
+        val cardHeight = 160f * resources.displayMetrics.density
+        val sharedX = width / 2f - cardWidth / 2f
+        val sharedY = height / 2f - cardHeight / 2f
 
+        cards.forEach { cardView ->
+            cardView.x = sharedX
+            cardView.y = sharedY
+        }
+    }
+
+    private fun updateCardRotations(animate: Boolean) {
+        val cardCount = cards.size
         cards.forEachIndexed { index, cardView ->
-            // Расчёт расположения карт в исходной позиции
             val baseRotation = if (cardCount > 1) {
                 val angleStep = 45f / (cardCount - 1)
                 22.5f - (index * angleStep)
@@ -52,27 +67,18 @@ class AnimatedCardStackView @JvmOverloads constructor(
                 0f
             }
 
-            // Расчёт финальной позиции (для эффекта раскрытой колоды карт)
-            val targetRotation = if (isRotated) {
-                val angleStep = if (cardCount > 1) 180f / (cardCount - 1) else 0f
+            val targetRotation = if (isRotated && cardCount > 1) {
+                val angleStep = 180f / (cardCount - 1)
                 90f - (index * angleStep)
             } else {
                 baseRotation
             }
 
-            val cardWidth = 100f * resources.displayMetrics.density
-            val cardHeight = 160f * resources.displayMetrics.density
-            val sharedX = width / 2f - cardWidth / 2f
-            val sharedY = height / 2f - cardHeight / 2f
-
-            cardView.x = sharedX
-            cardView.y = sharedY
-
-            cardView.pivotX = cardWidth / 2f
-            cardView.pivotY = cardHeight
-
-            // TODO: [Задание 1] Замените на метод, который анимирует движение карты
-            cardView.rotation = targetRotation
+            if (animate) {
+                cardView.animateToRotation(targetRotation)
+            } else {
+                cardView.rotation = targetRotation
+            }
         }
     }
 

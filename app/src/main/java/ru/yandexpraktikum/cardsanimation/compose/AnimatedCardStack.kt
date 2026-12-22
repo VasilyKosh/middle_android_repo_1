@@ -49,7 +49,8 @@ fun AnimatedCardStack(cards: List<CardData>) {
                 AnimatedCard(
                     cardIndex = i,
                     targetRotation = targetRotation,
-                    cardData = cardData
+                    cardData = cardData,
+                    onClick = { isRotated = !isRotated }
                     // TODO: [Задание 5] Здесь добавьте параметры анимации карты
                 )
             }
