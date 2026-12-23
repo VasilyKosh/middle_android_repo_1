@@ -13,7 +13,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.dp
 import ru.yandexpraktikum.cardsanimation.gestures.SwipeDirection
+import ru.yandexpraktikum.cardsanimation.gestures.SWIPE_THRESHOLD_DP
+import ru.yandexpraktikum.cardsanimation.gestures.SwipeAction
+import ru.yandexpraktikum.cardsanimation.gestures.detectSwipeAction
 import ru.yandexpraktikum.cardsanimation.gestures.detectSwipeDirection
 import ru.yandexpraktikum.cardsanimation.model.CardData
 
@@ -38,11 +42,12 @@ fun calculateCardRotation(
 
 @Composable
 fun AnimatedCardStack(cards: List<CardData>) {
-    val cardCount = cards.size
+    var displayedCards by remember(cards) { mutableStateOf(cards.toList()) }
+    val cardCount = displayedCards.size
     var isRotated by remember { mutableStateOf(false) }
 
     Box(
-        modifier = Modifier.pointerInput(Unit) {
+        modifier = Modifier.pointerInput(cards) {
             var dragOffset = Offset.Zero
             var swipeDirection: SwipeDirection? = null
 
@@ -53,7 +58,17 @@ fun AnimatedCardStack(cards: List<CardData>) {
                 },
                 onDragEnd = {
                     swipeDirection?.let { Log.d("AnimatedCardStack", "Swipe: $it") }
-                    // TODO: [Задания 3 и 4] Добавьте обработку свайпа
+                    val threshold = SWIPE_THRESHOLD_DP.dp.toPx()
+                    when (detectSwipeAction(dragOffset.x, dragOffset.y, threshold)) {
+                        SwipeAction.OPEN_CARDS -> isRotated = true
+                        SwipeAction.CLOSE_CARDS -> isRotated = false
+                        SwipeAction.REORDER_CARDS -> {
+                            if (displayedCards.size > 1) {
+                                displayedCards = reorderCards(displayedCards)
+                            }
+                        }
+                        null -> Unit
+                    }
                     dragOffset = Offset.Zero
                     swipeDirection = null
                 },
@@ -69,7 +84,7 @@ fun AnimatedCardStack(cards: List<CardData>) {
         },
         contentAlignment = Alignment.Center
     ) {
-        cards.forEachIndexed { i, cardData ->
+        displayedCards.forEachIndexed { i, cardData ->
             key(cardData.imageResId) {
                 val targetRotation = calculateCardRotation(i, cardCount, isRotated)
 

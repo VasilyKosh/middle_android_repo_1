@@ -7,6 +7,9 @@ import android.view.GestureDetector
 import android.view.MotionEvent
 import android.widget.FrameLayout
 import ru.yandexpraktikum.cardsanimation.gestures.SwipeDirection
+import ru.yandexpraktikum.cardsanimation.gestures.SWIPE_THRESHOLD_DP
+import ru.yandexpraktikum.cardsanimation.gestures.SwipeAction
+import ru.yandexpraktikum.cardsanimation.gestures.detectSwipeAction
 import ru.yandexpraktikum.cardsanimation.gestures.detectSwipeDirection
 import ru.yandexpraktikum.cardsanimation.model.CardData
 
@@ -19,9 +22,10 @@ class AnimatedCardStackView @JvmOverloads constructor(
     private var cardDataList: List<CardData> = emptyList()
     private val cards = mutableListOf<AnimatedCardView>()
     private var isRotated = false
-    private var horizontalMovement = 0f
-    private var verticalMovement = 0f
+    private var horizontalDragOffset = 0f
+    private var verticalDragOffset = 0f
     private var isDragging = false
+    private var isFling = false
     private var swipeDirection: SwipeDirection? = null
 
     private val gestureDetector = GestureDetector(
@@ -36,9 +40,9 @@ class AnimatedCardStackView @JvmOverloads constructor(
                 distanceY: Float
             ): Boolean {
                 isDragging = true
-                horizontalMovement -= distanceX
-                verticalMovement -= distanceY
-                swipeDirection = detectSwipeDirection(horizontalMovement, verticalMovement)
+                horizontalDragOffset -= distanceX
+                verticalDragOffset -= distanceY
+                swipeDirection = detectSwipeDirection(horizontalDragOffset, verticalDragOffset)
                 return true
             }
 
@@ -48,8 +52,7 @@ class AnimatedCardStackView @JvmOverloads constructor(
                 velocityX: Float,
                 velocityY: Float
             ): Boolean {
-                swipeDirection = detectSwipeDirection(horizontalMovement, verticalMovement)
-                // TODO: [Задания 3 и 4] Добавьте обработку быстрого свайпа
+                isFling = true
                 return true
             }
         }
@@ -59,24 +62,26 @@ class AnimatedCardStackView @JvmOverloads constructor(
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-            horizontalMovement = 0f
-            verticalMovement = 0f
+            horizontalDragOffset = 0f
+            verticalDragOffset = 0f
             isDragging = false
+            isFling = false
             swipeDirection = null
         }
         // Считываем события и над кликабельными картами, не отбирая обычные нажатия.
         gestureDetector.onTouchEvent(event)
-        if (event.actionMasked == MotionEvent.ACTION_UP && isDragging) {
-            swipeDirection?.let { Log.d("AnimatedCardStackView", "Swipe: $it") }
-            // TODO: [Задания 3 и 4] Добавьте обработку медленного свайпа
-        }
         val handled = super.dispatchTouchEvent(event)
+        if (event.actionMasked == MotionEvent.ACTION_UP && (isDragging || isFling)) {
+            swipeDirection?.let { Log.d("AnimatedCardStackView", "Swipe: $it") }
+            handleDragEnd()
+        }
         if (event.actionMasked == MotionEvent.ACTION_UP ||
             event.actionMasked == MotionEvent.ACTION_CANCEL
         ) {
-            horizontalMovement = 0f
-            verticalMovement = 0f
+            horizontalDragOffset = 0f
+            verticalDragOffset = 0f
             isDragging = false
+            isFling = false
             swipeDirection = null
         }
         return handled
@@ -99,8 +104,28 @@ class AnimatedCardStackView @JvmOverloads constructor(
         return true
     }
 
+    private fun handleDragEnd() {
+        val threshold = SWIPE_THRESHOLD_DP * resources.displayMetrics.density
+        when (detectSwipeAction(horizontalDragOffset, verticalDragOffset, threshold)) {
+            SwipeAction.OPEN_CARDS, SwipeAction.CLOSE_CARDS -> {
+                val target = verticalDragOffset < 0
+                if (isRotated != target) {
+                    isRotated = target
+                    updateCardRotations(animate = true)
+                }
+            }
+            SwipeAction.REORDER_CARDS -> {
+                if (cards.size > 1) {
+                    startCardSwapAnimation(cards.first())
+                }
+            }
+            null -> Unit
+        }
+    }
+
     fun setCards(newCardDataList: List<CardData>) {
         cardDataList = newCardDataList
+        isRotated = false
         setupCards()
     }
 
@@ -119,7 +144,6 @@ class AnimatedCardStackView @JvmOverloads constructor(
             val density = resources.displayMetrics.density
             addView(cardView, LayoutParams((100 * density).toInt(), (160 * density).toInt()))
         }
-        isRotated = false
         updateCardPositions()
         updateCardRotations(animate = false)
     }
@@ -184,7 +208,4 @@ class AnimatedCardStackView @JvmOverloads constructor(
     fun reorderCards(cards: List<CardData>): List<CardData> {
         return cards.drop(1) + cards.first()
     }
-    // TODO: [Задание 3] Добавьте обработку вертикальных свайпов (вверх/вниз)
-
-    // TODO: [Задание 4] Добавьте обработку горизонтальных свайпов (влево/вправо)
 }
