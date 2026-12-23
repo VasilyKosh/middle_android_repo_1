@@ -2,7 +2,12 @@ package ru.yandexpraktikum.cardsanimation.views
 
 import android.content.Context
 import android.util.AttributeSet
+import android.util.Log
+import android.view.GestureDetector
+import android.view.MotionEvent
 import android.widget.FrameLayout
+import ru.yandexpraktikum.cardsanimation.gestures.SwipeDirection
+import ru.yandexpraktikum.cardsanimation.gestures.detectSwipeDirection
 import ru.yandexpraktikum.cardsanimation.model.CardData
 
 class AnimatedCardStackView @JvmOverloads constructor(
@@ -14,6 +19,85 @@ class AnimatedCardStackView @JvmOverloads constructor(
     private var cardDataList: List<CardData> = emptyList()
     private val cards = mutableListOf<AnimatedCardView>()
     private var isRotated = false
+    private var horizontalMovement = 0f
+    private var verticalMovement = 0f
+    private var isDragging = false
+    private var swipeDirection: SwipeDirection? = null
+
+    private val gestureDetector = GestureDetector(
+        context,
+        object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(event: MotionEvent): Boolean = true
+
+            override fun onScroll(
+                firstEvent: MotionEvent?,
+                currentEvent: MotionEvent,
+                distanceX: Float,
+                distanceY: Float
+            ): Boolean {
+                isDragging = true
+                horizontalMovement -= distanceX
+                verticalMovement -= distanceY
+                swipeDirection = detectSwipeDirection(horizontalMovement, verticalMovement)
+                return true
+            }
+
+            override fun onFling(
+                firstEvent: MotionEvent?,
+                currentEvent: MotionEvent,
+                velocityX: Float,
+                velocityY: Float
+            ): Boolean {
+                swipeDirection = detectSwipeDirection(horizontalMovement, verticalMovement)
+                // TODO: [Задания 3 и 4] Добавьте обработку быстрого свайпа
+                return true
+            }
+        }
+    ).apply {
+        setIsLongpressEnabled(false)
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            horizontalMovement = 0f
+            verticalMovement = 0f
+            isDragging = false
+            swipeDirection = null
+        }
+        // Считываем события и над кликабельными картами, не отбирая обычные нажатия.
+        gestureDetector.onTouchEvent(event)
+        if (event.actionMasked == MotionEvent.ACTION_UP && isDragging) {
+            swipeDirection?.let { Log.d("AnimatedCardStackView", "Swipe: $it") }
+            // TODO: [Задания 3 и 4] Добавьте обработку медленного свайпа
+        }
+        val handled = super.dispatchTouchEvent(event)
+        if (event.actionMasked == MotionEvent.ACTION_UP ||
+            event.actionMasked == MotionEvent.ACTION_CANCEL
+        ) {
+            horizontalMovement = 0f
+            verticalMovement = 0f
+            isDragging = false
+            swipeDirection = null
+        }
+        return handled
+    }
+
+    override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+        return isDragging || super.onInterceptTouchEvent(event)
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        super.onTouchEvent(event)
+        if (event.actionMasked == MotionEvent.ACTION_UP && !isDragging) {
+            performClick()
+        }
+        return true
+    }
+
+    override fun performClick(): Boolean {
+        super.performClick()
+        return true
+    }
 
     fun setCards(newCardDataList: List<CardData>) {
         cardDataList = newCardDataList
@@ -100,9 +184,6 @@ class AnimatedCardStackView @JvmOverloads constructor(
     fun reorderCards(cards: List<CardData>): List<CardData> {
         return cards.drop(1) + cards.first()
     }
-    // TODO: [Задание 2] Добавьте обработку жестов
-    // Подсказка: Используйте GestureDetector с методом onFling для обработки свайпов
-
     // TODO: [Задание 3] Добавьте обработку вертикальных свайпов (вверх/вниз)
 
     // TODO: [Задание 4] Добавьте обработку горизонтальных свайпов (влево/вправо)
