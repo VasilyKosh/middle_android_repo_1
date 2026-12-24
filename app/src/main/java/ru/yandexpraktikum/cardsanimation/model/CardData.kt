@@ -5,4 +5,5 @@ import androidx.annotation.DrawableRes
 @JvmInline
 value class CardData(
     @DrawableRes val imageResId: Int
+
 )
