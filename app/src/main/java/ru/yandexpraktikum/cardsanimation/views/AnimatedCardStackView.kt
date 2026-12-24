@@ -27,6 +27,9 @@ class AnimatedCardStackView @JvmOverloads constructor(
     private var isDragging = false
     private var isFling = false
     private var swipeDirection: SwipeDirection? = null
+    private var isAnimating = false
+    private var animationStep = 0
+    private var blockTouchSequence = false
 
     private val gestureDetector = GestureDetector(
         context,
@@ -62,13 +65,21 @@ class AnimatedCardStackView @JvmOverloads constructor(
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            blockTouchSequence = isAnimating
             horizontalDragOffset = 0f
             verticalDragOffset = 0f
             isDragging = false
             isFling = false
             swipeDirection = null
         }
-        // Считываем события и над кликабельными картами, не отбирая обычные нажатия.
+        if (blockTouchSequence) {
+            if (event.actionMasked == MotionEvent.ACTION_UP ||
+                event.actionMasked == MotionEvent.ACTION_CANCEL
+            ) {
+                blockTouchSequence = false
+            }
+            return true
+        }
         gestureDetector.onTouchEvent(event)
         val handled = super.dispatchTouchEvent(event)
         if (event.actionMasked == MotionEvent.ACTION_UP && (isDragging || isFling)) {
@@ -105,6 +116,7 @@ class AnimatedCardStackView @JvmOverloads constructor(
     }
 
     private fun handleDragEnd() {
+        if (isAnimating) return
         val threshold = SWIPE_THRESHOLD_DP * resources.displayMetrics.density
         when (detectSwipeAction(horizontalDragOffset, verticalDragOffset, threshold)) {
             SwipeAction.OPEN_CARDS, SwipeAction.CLOSE_CARDS -> {
@@ -124,6 +136,7 @@ class AnimatedCardStackView @JvmOverloads constructor(
     }
 
     fun setCards(newCardDataList: List<CardData>) {
+        cancelCardSwap()
         cardDataList = newCardDataList
         isRotated = false
         setupCards()
@@ -136,15 +149,16 @@ class AnimatedCardStackView @JvmOverloads constructor(
                 setCardData(cardData)
                 setStackPosition(index)
                 setOnClickListener {
-                    isRotated = !isRotated
-                    updateCardRotations(animate = true)
+                    if (!isAnimating) {
+                        isRotated = !isRotated
+                        updateCardRotations(animate = true)
+                    }
                 }
             }
             cards.add(cardView)
             val density = resources.displayMetrics.density
             addView(cardView, LayoutParams((100 * density).toInt(), (160 * density).toInt()))
         }
-        updateCardPositions()
         updateCardRotations(animate = false)
     }
 
@@ -154,34 +168,16 @@ class AnimatedCardStackView @JvmOverloads constructor(
     }
 
     private fun updateCardPositions() {
-        val cardWidth = 100f * resources.displayMetrics.density
-        val cardHeight = 160f * resources.displayMetrics.density
-        val sharedX = width / 2f - cardWidth / 2f
-        val sharedY = height / 2f - cardHeight / 2f
-
         cards.forEach { cardView ->
-            cardView.x = sharedX
-            cardView.y = sharedY
+            val left = (width - cardView.measuredWidth) / 2
+            val top = (height - cardView.measuredHeight) / 2
+            cardView.layout(left, top, left + cardView.measuredWidth, top + cardView.measuredHeight)
         }
     }
 
     private fun updateCardRotations(animate: Boolean) {
-        val cardCount = cards.size
         cards.forEachIndexed { index, cardView ->
-            val baseRotation = if (cardCount > 1) {
-                val angleStep = 45f / (cardCount - 1)
-                22.5f - (index * angleStep)
-            } else {
-                0f
-            }
-
-            val targetRotation = if (isRotated && cardCount > 1) {
-                val angleStep = 180f / (cardCount - 1)
-                90f - (index * angleStep)
-            } else {
-                baseRotation
-            }
-
+            val targetRotation = calculateFinalRotation(index)
             if (animate) {
                 cardView.animateToRotation(targetRotation)
             } else {
@@ -192,19 +188,70 @@ class AnimatedCardStackView @JvmOverloads constructor(
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
-        if (changed) {
-            updateCardPositions()
-        }
+        updateCardPositions()
     }
 
     private fun startCardSwapAnimation(bottomCard: AnimatedCardView) {
-        // TODO: [Задание 5] Добавьте анимацию перетасовки карт
-        // На данном этапе просто быстро двигаем нижнюю карту наверх
-        cardDataList = reorderCards(cardDataList)
-        setupCards()
+        if (isAnimating || cards.size < 2) return
+        isAnimating = true
+        animationStep = 1
+        cards.forEach { it.cancelAnimations() }
+        bottomCard.moveCardRight {
+            animationStep = 2
+            bringCardToFront(bottomCard)
+            bottomCard.moveCardToTop {
+                animationStep = 3
+                cardDataList = reorderCards(cardDataList)
+                cards.add(cards.removeAt(0))
+                animateAllCardsToFinalPositions()
+            }
+        }
     }
 
-    // Простая функция перестановки карт
+    private fun bringCardToFront(card: AnimatedCardView) {
+        card.bringToFront()
+        card.setStackPosition(cards.size)
+    }
+
+    private fun animateAllCardsToFinalPositions() {
+        var completed = 0
+        cards.forEachIndexed { index, card ->
+            card.adjustToFinalPosition(calculateFinalRotation(index)) {
+                completed++
+                if (completed == cards.size) finalizeCardPositions()
+            }
+        }
+    }
+
+    private fun calculateFinalRotation(index: Int): Float {
+        if (cards.size <= 1) return 0f
+        val spread = if (isRotated) 180f else 45f
+        return spread / 2f - index * spread / (cards.size - 1)
+    }
+
+    private fun finalizeCardPositions() {
+        cards.forEachIndexed { index, card ->
+            card.translationX = 0f
+            card.translationY = 0f
+            card.rotation = calculateFinalRotation(index)
+            card.setStackPosition(index)
+            card.bringToFront()
+        }
+        animationStep = 0
+        isAnimating = false
+    }
+
+    private fun cancelCardSwap() {
+        if (!isAnimating) return
+        cards.forEach { it.cancelAnimations() }
+        finalizeCardPositions()
+    }
+
+    override fun onDetachedFromWindow() {
+        cancelCardSwap()
+        super.onDetachedFromWindow()
+    }
+
     fun reorderCards(cards: List<CardData>): List<CardData> {
         return cards.drop(1) + cards.first()
     }

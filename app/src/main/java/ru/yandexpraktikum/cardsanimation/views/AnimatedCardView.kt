@@ -1,5 +1,8 @@
 package ru.yandexpraktikum.cardsanimation.views
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.AnimatorSet
 import android.animation.ObjectAnimator
 import android.content.Context
 import android.util.AttributeSet
@@ -20,6 +23,7 @@ class AnimatedCardView @JvmOverloads constructor(
     val cardView: CardView
     private val cardImageView: ImageView
     private var rotationAnimator: ObjectAnimator? = null
+    private var movementAnimator: AnimatorSet? = null
 
     init {
         LayoutInflater.from(context).inflate(R.layout.card_view, this, true)
@@ -42,7 +46,9 @@ class AnimatedCardView @JvmOverloads constructor(
     }
 
     fun setStackPosition(index: Int) {
-        cardView.cardElevation = (4 + index * 1).toFloat() * resources.displayMetrics.density
+        val stackElevation = (4 + index).toFloat() * resources.displayMetrics.density
+        elevation = stackElevation
+        cardView.cardElevation = stackElevation
     }
 
     fun animateToRotation(targetRotation: Float, duration: Long = 300) {
@@ -53,18 +59,65 @@ class AnimatedCardView @JvmOverloads constructor(
         }
     }
 
-    override fun onDetachedFromWindow() {
+    fun cancelAnimations() {
+        movementAnimator?.cancel()
+        movementAnimator = null
         rotationAnimator?.cancel()
         rotationAnimator = null
-        super.onDetachedFromWindow()
     }
 
-    // TODO: [Задание 5, шаг 1] Добавьте метод для анимации перетасовки карт (первым шагом нижняя карта двигается вправо)
-    // fun moveCardRight(onComplete: (() -> Unit)? = null) { ... }
+    fun moveCardRight(onComplete: () -> Unit) {
+        val distance = 50f * resources.displayMetrics.density
+        val radians = Math.toRadians(rotation.toDouble())
+        animateTranslation(
+            distance * kotlin.math.cos(radians).toFloat(),
+            distance * kotlin.math.sin(radians).toFloat(),
+            onComplete
+        )
+    }
 
-    // TODO: [Задание 5, шаг 2] Добавьте метод для анимации выдвижения нижней карты наверх
-    // fun moveCardToTop(onComplete: (() -> Unit)? = null) { ... }
+    fun moveCardToTop(onComplete: () -> Unit) {
+        animateTranslation(0f, 0f, onComplete)
+    }
 
-    // TODO: [Задание 5, шаг 3] Добавьте анимацию перемещения всей колоды карты в желаемую позицию
-    // fun adjustToFinalPosition(finalRotation: Float, finalZOrder: Int, onComplete: (() -> Unit)? = null) { ... }
+    private fun animateTranslation(targetX: Float, targetY: Float, onComplete: () -> Unit) {
+        movementAnimator?.cancel()
+        movementAnimator = AnimatorSet().apply {
+            playTogether(
+                ObjectAnimator.ofFloat(this@AnimatedCardView, View.TRANSLATION_X, targetX),
+                ObjectAnimator.ofFloat(this@AnimatedCardView, View.TRANSLATION_Y, targetY)
+            )
+            duration = 300
+            addListener(completionListener(onComplete))
+            start()
+        }
+    }
+
+    fun adjustToFinalPosition(finalRotation: Float, onComplete: () -> Unit) {
+        rotationAnimator?.cancel()
+        rotationAnimator = ObjectAnimator.ofFloat(this, View.ROTATION, finalRotation).apply {
+            duration = 300
+            addListener(completionListener(onComplete))
+            start()
+        }
+    }
+
+    private fun completionListener(onComplete: () -> Unit): AnimatorListenerAdapter {
+        return object : AnimatorListenerAdapter() {
+            private var cancelled = false
+
+            override fun onAnimationCancel(animation: Animator) {
+                cancelled = true
+            }
+
+            override fun onAnimationEnd(animation: Animator) {
+                if (!cancelled) onComplete()
+            }
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        cancelAnimations()
+        super.onDetachedFromWindow()
+    }
 } 
